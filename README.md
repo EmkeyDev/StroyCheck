@@ -1,1 +1,0 @@
-# Stroy-heck

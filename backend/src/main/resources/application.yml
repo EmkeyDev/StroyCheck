@@ -1,0 +1,12 @@
+#spring.application.name=newbuild-check
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/newbuild
+    username: app
+    password: app
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+server:
+  port: 8080
