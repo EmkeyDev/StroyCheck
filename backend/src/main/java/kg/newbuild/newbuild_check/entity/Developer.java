@@ -27,6 +27,9 @@ public class Developer {
     @Column(name = "frozen_projects")
     private int frozenProjects;
 
+    @Column(name = "fine_protocols")
+    private int fineProtocols;
+
     @Column(name = "source_note")
     private String sourceNote;
 }
