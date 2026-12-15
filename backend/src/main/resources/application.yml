@@ -1,12 +1,14 @@
-#spring.application.name=newbuild-check
-spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/newbuild
-    username: app
-    password: app
-  jpa:
-    hibernate:
-      ddl-auto: none
-    open-in-view: false
-server:
-  port: 8080
+spring.application.name=newbuild-check
+
+app.cors.allowed-origins=${CORS_ALLOWED_ORIGINS:}
+spring.datasource.url=${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/newbuild}
+spring.datasource.username=${SPRING_DATASOURCE_USERNAME:app}
+spring.datasource.password=${SPRING_DATASOURCE_PASSWORD:app}
+
+spring.jpa.hibernate.ddl-auto=${SPRING_JPA_DDL_AUTO:none}
+spring.jpa.open-in-view=false
+
+server.port=${PORT:8080}
+
+gemini.api-key=${GEMINI_API_KEY:}
+gemini.model=${GEMINI_MODEL:gemini-3.5-flash}
