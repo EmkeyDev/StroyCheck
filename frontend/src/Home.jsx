@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-const API = 'http://localhost:8080/api'
+const API = (import.meta.env.VITE_API_URL || 'http://localhost:8080/api').replace(/\/+$/, '')
 
 const LEVELS = {
     LOW: { label: 'Низкий', color: '#2e9e5b' },
