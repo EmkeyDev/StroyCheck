@@ -1,4 +1,3 @@
--- Данные: реальные объекты Бишкека из CSV (красные и жёлтые) + 1 вымышленный демо-объект для зелёного профиля
 INSERT INTO developers (id,name,court_cases,debt_amount,frozen_projects,fine_protocols,source_note) VALUES
 (1,'ОсОО «Мега Трест»',0,0,0,0,'egov.kg'),
 (2,'Заказчик: «МАЭК Строй»; Подрядчик: «Кейджи Урмат Строй»',0,0,0,0,'egov.kg'),

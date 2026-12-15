@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
@@ -67,5 +68,24 @@ public class SummaryController {
             log.info("Генерация завершена");
         });
         return "Запущено, прогресс смотрите в логе бэкенда";
+    }
+
+    @PostMapping("/{id}/clear")
+    public Map<String, Object> clearOne(@PathVariable Long id) {
+        Complex c = repo.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ЖК не найден"));
+        c.setAiSummary(null);
+        repo.save(c);
+        return Map.of("id", c.getId(), "cleared", true);
+    }
+
+    @PostMapping("/clear-all")
+    public Map<String, Object> clearAll() {
+        List<Complex> all = repo.findAll();
+        for (Complex c : all) {
+            c.setAiSummary(null);
+        }
+        repo.saveAll(all);
+        return Map.of("clearedCount", all.size());
     }
 }
