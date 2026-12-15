@@ -6,7 +6,11 @@ public record Report(
         Long complexId,
         String name,
         String developer,
+        String address,
+        String facts,
+        String source,
         int score,
         String level,
-        List<Reason> reasons
+        List<Reason> reasons,
+        String aiSummary
 ) {}

@@ -17,45 +17,70 @@ public class ScoringService {
     public Report calculate(Complex c) {
         List<Reason> reasons = new ArrayList<>();
         Developer d = c.getDeveloper();
+        String src = c.getSource();
 
-        if (!c.isHasPermit()) {
+        if (c.isInBlacklist()) {
             reasons.add(new Reason(
-                    "Нет разрешения на строительство", 40, c.getPermitSource(),
+                    "Объект значится в списке незаконных строек Госстроя и мэрии", 50, src,
+                    "Объект в списке незаконных строек. Что именно нарушено и можно ли его легализовать?"));
+        }
+
+        String permit = c.getPermitStatus() == null ? "" : c.getPermitStatus();
+        if (permit.equals("Нет")) {
+            reasons.add(new Reason(
+                    "Разрешение на строительство отсутствует", 30, src,
                     "Покажите номер и дату разрешения на строительство. Можно его сфотографировать?"));
-        }
-        if ("под снос".equals(c.getStatus())) {
+        } else if (permit.equals("Нет данных")) {
             reasons.add(new Reason(
-                    "Объект включён в список на снос", 40, "Список сносов (тест)",
-                    "Почему объект попал в список на снос и что с ним будет с моими деньгами?"));
-        }
-        if ("заморожен".equals(c.getStatus())) {
+                    "Нет данных о разрешении на строительство", 10, src,
+                    "Предоставьте разрешение на строительство и паспорт объекта в реестре Минстроя."));
+        } else if (permit.startsWith("Да (")) {
             reasons.add(new Reason(
-                    "Строительство этого объекта заморожено", 25, "Новости (тест)",
-                    "Когда возобновится стройка и что прописано в договоре на случай срыва сроков?"));
+                    "Разрешение есть, но с оговорками: " + permit.substring(4, permit.length() - 1), 15, src,
+                    "Какие отклонения от проекта выявлены и устранены ли они?"));
         }
+
+        String geo = c.getGeoViolation() == null ? "Нет" : c.getGeoViolation();
+        if (!geo.equals("Нет")) {
+            reasons.add(new Reason(
+                    "Нарушение градостроительных норм: " + geo.replaceFirst("^Да \\(", "").replaceFirst("\\)$", ""),
+                    15, src,
+                    "Есть ли заключение о соответствии проекту и нормам по этажности и отступам?"));
+        }
+
         if (d != null) {
-            if (d.getCourtCases() > 3) {
+            if (d.getFineProtocols() > 0) {
                 reasons.add(new Reason(
-                        "У застройщика много судебных дел: " + d.getCourtCases(), 20, "База судов (тест)",
-                        "Есть ли сейчас иски к компании и какие объекты они затрагивают?"));
+                        "Застройщик в перечне неплательщиков штрафов мэрии: " + d.getFineProtocols()
+                                + " протоколов, долг " + d.getDebtAmount().toBigInteger() + " сом",
+                        30, d.getSourceNote(),
+                        "Погашены ли штрафы и не грозит ли приостановка работ?"));
+                if (d.getDebtAmount().compareTo(new BigDecimal("1000000")) > 0) {
+                    reasons.add(new Reason("Долг по штрафам превышает 1 млн сом", 10, d.getSourceNote(),
+                            "Как защищены деньги дольщиков: эскроу-счёт или банковская гарантия?"));
+                }
+            }
+            if (d.getCourtCases() > 3) {
+                reasons.add(new Reason("У застройщика много судебных дел: " + d.getCourtCases(), 20,
+                        d.getSourceNote(), "Есть ли сейчас иски к компании и какие объекты они затрагивают?"));
             }
             if (d.getFrozenProjects() > 0) {
-                reasons.add(new Reason(
-                        "Ранее замораживал объекты: " + d.getFrozenProjects(), 25, d.getSourceNote(),
-                        "Какие ваши объекты замораживались, почему и когда их достроили?"));
+                reasons.add(new Reason("Ранее замораживал объекты: " + d.getFrozenProjects(), 25,
+                        d.getSourceNote(), "Какие ваши объекты замораживались и когда их достроили?"));
             }
-            if (d.getDebtAmount() != null && d.getDebtAmount().compareTo(new BigDecimal("1000000")) > 0) {
-                reasons.add(new Reason(
-                        "Долги застройщика: " + d.getDebtAmount().toBigInteger() + " сом", 15, d.getSourceNote(),
-                        "Как защищены деньги дольщиков: есть ли эскроу-счёт или банковская гарантия?"));
-            }
+        }
+
+        if (c.getIssueWeight() > 0 && c.getIssueText() != null) {
+            reasons.add(new Reason(c.getIssueText(), c.getIssueWeight(), src,
+                    "Как и когда будет решена эта проблема, и что прописано в договоре?"));
         }
 
         reasons.sort(Comparator.comparingInt(Reason::weight).reversed());
 
         int total = Math.min(100, reasons.stream().mapToInt(Reason::weight).sum());
-        String level = total < 30 ? "LOW" : total < 70 ? "MEDIUM" : "HIGH";
+        String level = total < 30 ? "LOW" : total < 60 ? "MEDIUM" : "HIGH";
 
-        return new Report(c.getId(), c.getName(), d != null ? d.getName() : null, total, level, reasons);
+        return new Report(c.getId(), c.getName(), d != null ? d.getName() : null,
+                c.getAddress(), c.getRawFacts(), src, total, level, reasons, c.getAiSummary());
     }
 }
