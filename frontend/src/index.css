@@ -20,3 +20,15 @@ button { padding: 12px 20px; font-size: 16px; border: 0; border-radius: 8px; bac
 .err { color: #d6453d; }
 .note { color: #888; font-size: 13px; margin-top: 32px; }
 a { color: #2459d6; }
+
+.search { width: 100%; box-sizing: border-box; margin: 20px 0 12px; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.chip { background: #fff; color: #1c1e21; border: 1px solid #ccc; padding: 8px 14px; font-size: 15px; }
+.chip.active { background: #2459d6; color: #fff; border-color: #2459d6; }
+.count { color: #666; font-size: 14px; }
+.list li { align-items: center; gap: 12px; }
+.info { display: flex; flex-direction: column; gap: 2px; }
+.info span { font-size: 14px; }
+.pill { color: #fff; border-radius: 999px; padding: 4px 12px; font-size: 14px; white-space: nowrap; }
+
+.facts { background: #fff; padding: 12px; border-radius: 8px; line-height: 1.5; }

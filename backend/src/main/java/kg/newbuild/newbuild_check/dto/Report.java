@@ -11,5 +11,6 @@ public record Report(
         String source,
         int score,
         String level,
-        List<Reason> reasons
+        List<Reason> reasons,
+        String aiSummary
 ) {}

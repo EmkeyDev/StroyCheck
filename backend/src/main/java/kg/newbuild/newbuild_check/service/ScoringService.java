@@ -81,6 +81,6 @@ public class ScoringService {
         String level = total < 30 ? "LOW" : total < 60 ? "MEDIUM" : "HIGH";
 
         return new Report(c.getId(), c.getName(), d != null ? d.getName() : null,
-                c.getAddress(), c.getRawFacts(), src, total, level, reasons);
+                c.getAddress(), c.getRawFacts(), src, total, level, reasons, c.getAiSummary());
     }
 }

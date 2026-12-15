@@ -25,20 +25,37 @@ export default function Report() {
     if (!data) return <p>Загрузка...</p>
 
     const lvl = LEVELS[data.level]
+    const isLink = data.source && data.source.startsWith('http')
 
     return (
         <div>
-            <Link to="/">← Новый поиск</Link>
+            <Link to="/">← К списку</Link>
             <h1>{data.name}</h1>
-            <p className="sub">Застройщик: {data.developer}</p>
+            <p className="sub">{data.address}</p>
+            {data.developer && <p className="sub">Застройщик: {data.developer}</p>}
 
             <div className="badge" style={{ background: lvl.color }}>
                 <div className="score">{data.score}</div>
                 <div>{lvl.label}</div>
             </div>
 
-            <h2>Почему так</h2>
-            {data.reasons.length === 0 && <p>Рисков в базе не найдено.</p>}
+            {data.facts && (
+                <>
+                    <h2>Что известно из источников</h2>
+                    <p className="facts">{data.facts}</p>
+                    <p className="src">
+                        Источник:{' '}
+                        {isLink
+                            ? <a href={data.source} target="_blank" rel="noreferrer">открыть первоисточник</a>
+                            : data.source}
+                    </p>
+                </>
+            )}
+
+            <h2>Почему такая оценка</h2>
+            {data.reasons.length === 0 && (
+                <p>В доступных источниках замечаний не найдено.</p>
+            )}
             <ul className="reasons">
                 {data.reasons.map((r, i) => (
                     <li key={i}>

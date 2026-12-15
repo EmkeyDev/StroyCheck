@@ -44,4 +44,7 @@ public class Complex {
 
     @Column(name = "issue_weight")
     private int issueWeight;
+
+    @Column(name = "ai_summary", columnDefinition = "text")
+    private String aiSummary;
 }
