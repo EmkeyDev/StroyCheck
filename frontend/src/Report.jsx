@@ -4,9 +4,9 @@ import { useParams, Link } from 'react-router-dom'
 const API = (import.meta.env.VITE_API_URL || 'http://localhost:8080/api').replace(/\/+$/, '')
 
 const LEVELS = {
-    LOW: { label: 'Низкий риск', color: '#2e9e5b' },
-    MEDIUM: { label: 'Средний риск', color: '#e0a21a' },
-    HIGH: { label: 'Высокий риск', color: '#d6453d' },
+    LOW: { label: 'Низкий риск', badgeClass: 'risk-badge low', tone: 'low' },
+    MEDIUM: { label: 'Средний риск', badgeClass: 'risk-badge medium', tone: 'medium' },
+    HIGH: { label: 'Высокий риск', badgeClass: 'risk-badge high', tone: 'high' },
 }
 
 export default function Report() {
@@ -73,86 +73,149 @@ export default function Report() {
         }
     }
 
-    if (error) return <p className="err">{error}</p>
-    if (!data) return <p>Загрузка...</p>
+    if (error) {
+        return (
+            <div className="sc-page">
+                <div className="rep-topbar">
+                    <Link to="/" className="rep-back">← К списку объектов</Link>
+                </div>
+                <div className="sc-panel rep-card">
+                    <p className="err">{error}</p>
+                </div>
+            </div>
+        )
+    }
+
+    if (!data) {
+        return (
+            <div className="sc-page">
+                <div className="rep-topbar">
+                    <Link to="/" className="rep-back">← К списку объектов</Link>
+                </div>
+                <div className="sc-panel rep-card">
+                    <p className="sub">Загрузка отчёта...</p>
+                </div>
+            </div>
+        )
+    }
 
     const lvl = LEVELS[data.level] ?? LEVELS.LOW
     const isLink = data.source && data.source.startsWith('http')
 
     return (
-        <div>
-            <Link to="/">← К списку</Link>
-            <h1>{data.name}</h1>
-            <p className="sub">{data.address}</p>
-            {data.developer && <p className="sub">Застройщик: {data.developer}</p>}
-
-            <div className="badge" style={{ background: lvl.color }}>
-                <div className="score">{data.score}</div>
-                <div>{lvl.label}</div>
+        <div className="sc-page">
+            <div className="rep-topbar">
+                <Link to="/" className="rep-back">← К списку объектов</Link>
+                <span className="sc-tag">Отчёт по объекту #{data.id ?? id}</span>
             </div>
 
-            {data.facts && (
-                <>
-                    <h2>Что известно из источников</h2>
-                    <p className="facts">{data.facts}</p>
-                    <p className="src">
-                        Источник:{' '}
-                        {isLink
-                            ? <a href={data.source} target="_blank" rel="noreferrer">открыть первоисточник</a>
-                            : data.source}
-                    </p>
-                </>
-            )}
+            <section className="sc-panel rep-header-card">
+                <div className="rep-header-main">
+                    <div className="sc-eyebrow">Аналитика и риски</div>
+                    <h1>{data.name}</h1>
+                    <p className="sub">{data.address}</p>
+                    {data.developer && (
+                        <p className="rep-meta">Застройщик: <b>{data.developer}</b></p>
+                    )}
+                </div>
 
-            <h2>Почему такая оценка</h2>
-            {(!data.reasons || data.reasons.length === 0) && (
-                <p>В доступных источниках замечаний не найдено.</p>
-            )}
-            <ul className="reasons">
-                {(data.reasons ?? []).map((r, i) => (
-                    <li key={i}>
-                        <div><b>{r.text}</b> <span className="w">+{r.weight}</span></div>
-                        <div className="src">Источник: {r.source}</div>
-                    </li>
-                ))}
-            </ul>
-
-            {data.reasons && data.reasons.length > 0 && (
-                <>
-                    <h2>Что спросить у менеджера</h2>
-                    <ol className="questions">
-                        {data.reasons.map((r, i) => <li key={i}>{r.question}</li>)}
-                    </ol>
-                </>
-            )}
-
-            <h2>Пояснение от ИИ</h2>
-            <p className="ai-summary">
-                {refreshing
-                    ? 'Обновляем пояснение...'
-                    : (data.aiSummary || 'Пояснение пока не сформировано.')}
-            </p>
-
-            <div className="cache-tools">
-                <button
-                    type="button"
-                    className="link-btn"
-                    onClick={() => setShowCacheTools(prev => !prev)}
-                >
-                    {showCacheTools ? 'Скрыть управление кэшем' : 'Кэш ИИ'}
-                </button>
-
-                {showCacheTools && (
-                    <div className="cache-panel">
-                        <button
-                            type="button"
-                            disabled={refreshing}
-                            onClick={handleClearAndRegenerate}
-                        >
-                            {refreshing ? 'Перегенерация...' : 'Очистить кэш и сгенерировать заново'}
-                        </button>
+                <div className={`rep-score-box rep-score-box--${lvl.tone}`}>
+                    <div className={`rep-score-num rep-score-num--${lvl.tone}`}>
+                        {data.score}
                     </div>
-                )}
+                    <span className={lvl.badgeClass}>● {lvl.label}</span>
+                </div>
+            </section>
+
+            <div className="rep-grid">
+                <div className="rep-col">
+                    {data.facts && (
+                        <section className="sc-panel rep-card">
+                            <div className="rep-card-head">
+                                <h2>Что известно из источников</h2>
+                            </div>
+                            <p className="rep-text">{data.facts}</p>
+                            {data.source && (
+                                <p className="src">
+                                    Источник:{' '}
+                                    {isLink
+                                        ? <a href={data.source} target="_blank" rel="noreferrer">открыть первоисточник</a>
+                                        : data.source}
+                                </p>
+                            )}
+                        </section>
+                    )}
+
+                    <section className="sc-panel rep-card">
+                        <div className="rep-card-head">
+                            <h2>Почему такая оценка</h2>
+                            <span className="sc-tag">{(data.reasons ?? []).length}</span>
+                        </div>
+
+                        {(!data.reasons || data.reasons.length === 0) && (
+                            <p className="rep-muted">В доступных источниках замечаний не найдено.</p>
+                        )}
+
+                        <ul className="reasons">
+                            {(data.reasons ?? []).map((r, i) => (
+                                <li key={i}>
+                                    <div className="rep-reason-top">
+                                        <b>{r.text}</b>
+                                        <span className="w">+{r.weight}</span>
+                                    </div>
+                                    <div className="src">Источник: {r.source}</div>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                </div>
+
+                <div className="rep-col">
+                    <section className="sc-panel rep-card">
+                        <div className="rep-card-head">
+                            <h2>Пояснение от ИИ</h2>
+                            <button
+                                type="button"
+                                className="chip"
+                                onClick={() => setShowCacheTools(prev => !prev)}
+                            >
+                                {showCacheTools ? 'Скрыть кэш' : 'Кэш ИИ'}
+                            </button>
+                        </div>
+
+                        <p className="rep-text">
+                            {refreshing
+                                ? 'Обновляем пояснение...'
+                                : (data.aiSummary || 'Пояснение пока не сформировано.')}
+                        </p>
+
+                        {showCacheTools && (
+                            <div className="rep-cache-box">
+                                <button
+                                    type="button"
+                                    className="map-card-btn"
+                                    disabled={refreshing}
+                                    onClick={handleClearAndRegenerate}
+                                >
+                                    {refreshing ? 'Перегенерация...' : 'Очистить кэш и пересобрать'}
+                                </button>
+                            </div>
+                        )}
+                    </section>
+
+                    {data.reasons && data.reasons.length > 0 && (
+                        <section className="sc-panel rep-card">
+                            <div className="rep-card-head">
+                                <h2>Что спросить у менеджера</h2>
+                            </div>
+                            <ol className="rep-questions">
+                                {data.reasons.map((r, i) => (
+                                    <li key={i}>{r.question}</li>
+                                ))}
+                            </ol>
+                        </section>
+                    )}
+                </div>
             </div>
 
             <p className="note">
