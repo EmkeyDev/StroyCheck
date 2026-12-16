@@ -15,6 +15,11 @@ export default function Admin() {
     const [notes, setNotes] = useState({})
     const [complexIds, setComplexIds] = useState({})
 
+    const [sourceName, setSourceName] = useState('')
+    const [sourceUrl, setSourceUrl] = useState('')
+    const [sourceType, setSourceType] = useState('RSS')
+    const [addingSource, setAddingSource] = useState(false)
+
     function saveToken(nextToken) {
         setToken(nextToken)
         if (nextToken.trim()) {
@@ -34,7 +39,7 @@ export default function Admin() {
 
     async function loadAdminData(activeToken = token) {
         if (!activeToken.trim()) {
-            setError('Введите токен администратора (X-Admin-Token), чтобы загрузить очередь модерации.')
+            setError('Введите X-Admin-Token, чтобы загрузить очередь и источники новостей.')
             setPending([])
             setSources([])
             return
@@ -125,10 +130,10 @@ export default function Admin() {
             }
             const summary = await res.json()
             setStatusMsg(
-                `Собрано новых статей: ${summary.newArticlesFetched ?? 0}, ` +
-                `в очереди модерации: ${summary.queuedForModeration ?? 0}, ` +
-                `пропущено: ${summary.skippedNonRelevant ?? 0}, ` +
-                `ошибок: ${summary.errors ?? 0}`
+                `Новых статей: ${summary.newArticlesFetched ?? 0} · ` +
+                `В очереди: ${summary.queuedForModeration ?? 0} · ` +
+                `Пропущено: ${summary.skippedNonRelevant ?? 0} · ` +
+                `Ошибок: ${summary.errors ?? 0}`
             )
             await loadAdminData()
         } catch (e) {
@@ -138,10 +143,43 @@ export default function Admin() {
         }
     }
 
+    async function handleAddSource(e) {
+        e.preventDefault()
+        if (addingSource || !sourceName.trim() || !sourceUrl.trim()) return
+
+        setAddingSource(true)
+        setError('')
+        setStatusMsg('')
+        try {
+            const res = await fetch(`${API}/admin/news/sources`, {
+                method: 'POST',
+                headers: authHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    name: sourceName.trim(),
+                    url: sourceUrl.trim(),
+                    sourceType,
+                    active: true,
+                }),
+            })
+            if (!res.ok) {
+                const txt = await res.text().catch(() => '')
+                throw new Error(txt || `Ошибка добавления источника (${res.status})`)
+            }
+            setSourceName('')
+            setSourceUrl('')
+            setStatusMsg('Источник добавлен.')
+            await loadAdminData()
+        } catch (err) {
+            setError(err.message || 'Не удалось добавить источник')
+        } finally {
+            setAddingSource(false)
+        }
+    }
+
     async function handleApprove(item) {
         setError('')
         setStatusMsg('')
-        const rawComplexId = (complexIds[item.id] ?? '').toString().trim()
+        const rawComplexId = (complexIds[item.id] ?? item.complex?.id ?? '').toString().trim()
         const query = rawComplexId ? `?complexId=${encodeURIComponent(rawComplexId)}` : ''
         const note = (notes[item.id] ?? '').trim()
 
@@ -157,7 +195,7 @@ export default function Admin() {
             }
             const data = await res.json()
             setStatusMsg(
-                `Элемент #${item.id} одобрен для объекта #${data.complexId} (оценка: ${data.score}, уровень: ${data.level})`
+                `Элемент #${item.id} одобрен для ЖК #${data.complexId} · Оценка: ${data.score} (${data.level})`
             )
             await loadAdminData()
         } catch (e) {
@@ -194,130 +232,206 @@ export default function Admin() {
                 <span className="sc-tag">Модерация и новости</span>
             </div>
 
-            <section className="sc-panel rep-header-card">
+            <section className="sc-panel rep-header-card adm-hero">
                 <div className="rep-header-main">
                     <div className="sc-eyebrow">Административный раздел</div>
                     <h1>Модерация новостей и разборов ИИ</h1>
                     <p className="sub">
-                        Запуск сбора новостей, проверка найденных фактов и обновление карточек объектов
+                        Сбор публикаций, проверка извлечённых фактов и обновление оценок риска по ЖК
                     </p>
+                </div>
+
+                <div className="adm-stats">
+                    <div className="adm-stat-box">
+                        <span className="adm-stat-num">{pending.length}</span>
+                        <span className="adm-stat-label">В очереди</span>
+                    </div>
+                    <div className="adm-stat-box">
+                        <span className="adm-stat-num">{sources.length}</span>
+                        <span className="adm-stat-label">Источников</span>
+                    </div>
                 </div>
             </section>
 
-            <section className="sc-panel rep-card">
-                <div className="rep-card-head">
-                    <h2>Доступ и сбор новостей</h2>
-                    <span className="sc-tag">Источников: {sources.length}</span>
-                </div>
-
-                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <section className="sc-panel rep-card adm-bar">
+                <div className="adm-bar-row">
                     <input
-                        className="search"
+                        className="search adm-token-input"
                         type="password"
                         value={token}
                         onChange={e => saveToken(e.target.value)}
-                        placeholder="Введите X-Admin-Token"
-                        style={{ maxWidth: '320px' }}
+                        placeholder="X-Admin-Token"
                     />
-                    <button
-                        type="button"
-                        className="chip active"
-                        onClick={() => loadAdminData(token)}
-                        disabled={loading}
-                    >
-                        {loading ? 'Загрузка...' : 'Обновить очередь'}
-                    </button>
-                    <button
-                        type="button"
-                        className="map-card-btn"
-                        onClick={handleFetchNews}
-                        disabled={fetching || !token.trim()}
-                    >
-                        {fetching ? 'Парсинг...' : 'Собрать и разобрать новости'}
-                    </button>
+                    <div className="adm-bar-actions">
+                        <button
+                            type="button"
+                            className="chip"
+                            onClick={() => loadAdminData(token)}
+                            disabled={loading}
+                        >
+                            {loading ? 'Загрузка...' : 'Обновить'}
+                        </button>
+                        <button
+                            type="button"
+                            className="map-card-btn"
+                            onClick={handleFetchNews}
+                            disabled={fetching || !token.trim()}
+                        >
+                            {fetching ? 'Парсинг...' : 'Собрать и разобрать новости'}
+                        </button>
+                    </div>
                 </div>
 
-                {statusMsg && <p className="rep-text" style={{ marginTop: '10px' }}>{statusMsg}</p>}
-                {error && <p className="err" style={{ marginTop: '10px' }}>{error}</p>}
+                {statusMsg && <div className="adm-banner adm-banner--ok">{statusMsg}</div>}
+                {error && <div className="adm-banner adm-banner--err">{error}</div>}
             </section>
 
-            <section className="sc-panel rep-card" style={{ marginTop: '16px' }}>
-                <div className="rep-card-head">
-                    <h2>Очередь на модерацию</h2>
-                    <span className="sc-tag">{pending.length}</span>
-                </div>
+            <div className="adm-grid">
+                <section className="sc-panel rep-card">
+                    <div className="rep-card-head">
+                        <h2>Очередь на модерацию</h2>
+                        <span className="sc-tag">{pending.length}</span>
+                    </div>
 
-                {!loading && pending.length === 0 && !error && (
-                    <p className="rep-muted">Элементов в статусе PENDING пока нет.</p>
-                )}
+                    {!loading && pending.length === 0 && (
+                        <p className="rep-muted">
+                            {token.trim()
+                                ? 'Элементов в статусе PENDING пока нет.'
+                                : 'Укажите токен сверху, чтобы увидеть очередь разборов.'}
+                        </p>
+                    )}
 
-                <ul className="reasons">
-                    {pending.map(item => {
-                        const matchedComplexId = item.complex?.id ?? ''
-                        return (
-                            <li key={item.id} style={{ display: 'block' }}>
-                                <div className="rep-reason-top">
-                                    <b>
-                                        #{item.id} · {item.proposedComplexName || item.complex?.name || 'Объект не указан'}
-                                    </b>
-                                    <span className="w">вес +{item.reasonWeight ?? 0}</span>
-                                </div>
+                    <ul className="reasons">
+                        {pending.map(item => {
+                            const matchedComplexId = item.complex?.id ?? ''
+                            return (
+                                <li key={item.id} className="adm-item">
+                                    <div className="rep-reason-top">
+                                        <b>
+                                            #{item.id} · {item.proposedComplexName || item.complex?.name || 'Объект не определён'}
+                                        </b>
+                                        <span className="w">+{item.reasonWeight ?? 0}</span>
+                                    </div>
 
-                                {item.proposedAddress && (
-                                    <div className="src">Адрес из новости: {item.proposedAddress}</div>
-                                )}
-                                <p className="rep-text" style={{ marginTop: '6px' }}>
-                                    <b>Факты:</b> {item.extractedFacts}
-                                </p>
-                                {item.reasonText && (
-                                    <p className="rep-text">
-                                        <b>Замечание:</b> {item.reasonText}
+                                    {item.proposedAddress && (
+                                        <div className="src">Адрес: {item.proposedAddress}</div>
+                                    )}
+
+                                    <p className="rep-text adm-copy">
+                                        <b>Факты:</b> {item.extractedFacts}
                                     </p>
-                                )}
-                                {item.managerQuestion && (
-                                    <p className="rep-muted">
-                                        Вопрос менеджеру: {item.managerQuestion}
-                                    </p>
-                                )}
-                                {item.reasonSource && (
-                                    <div className="src">Источник: {item.reasonSource}</div>
-                                )}
 
-                                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' }}>
-                                    <input
-                                        className="search"
-                                        placeholder={matchedComplexId ? `ID ЖК (найден: ${matchedComplexId})` : 'ID ЖК (если не привязан)'}
-                                        value={complexIds[item.id] ?? matchedComplexId}
-                                        onChange={e => setComplexIds(prev => ({ ...prev, [item.id]: e.target.value }))}
-                                        style={{ maxWidth: '220px' }}
-                                    />
-                                    <input
-                                        className="search"
-                                        placeholder="Комментарий модератора (необязательно)"
-                                        value={notes[item.id] ?? ''}
-                                        onChange={e => setNotes(prev => ({ ...prev, [item.id]: e.target.value }))}
-                                        style={{ flex: '1 1 220px' }}
-                                    />
-                                    <button
-                                        type="button"
-                                        className="map-card-btn"
-                                        onClick={() => handleApprove(item)}
-                                    >
-                                        Одобрить
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="chip"
-                                        onClick={() => handleReject(item)}
-                                    >
-                                        Отклонить
-                                    </button>
-                                </div>
-                            </li>
-                        )
-                    })}
-                </ul>
-            </section>
+                                    {item.reasonText && (
+                                        <p className="rep-text adm-copy">
+                                            <b>Замечание:</b> {item.reasonText}
+                                        </p>
+                                    )}
+
+                                    {item.managerQuestion && (
+                                        <p className="rep-muted adm-copy">
+                                            Вопрос менеджеру: {item.managerQuestion}
+                                        </p>
+                                    )}
+
+                                    {item.reasonSource && (
+                                        <div className="src">Источник: {item.reasonSource}</div>
+                                    )}
+
+                                    <div className="adm-item-controls">
+                                        <input
+                                            className="search adm-id-input"
+                                            placeholder={matchedComplexId ? `ЖК #${matchedComplexId}` : 'ID ЖК'}
+                                            value={complexIds[item.id] ?? matchedComplexId}
+                                            onChange={e => setComplexIds(prev => ({ ...prev, [item.id]: e.target.value }))}
+                                        />
+                                        <input
+                                            className="search adm-note-input"
+                                            placeholder="Заметка модератора"
+                                            value={notes[item.id] ?? ''}
+                                            onChange={e => setNotes(prev => ({ ...prev, [item.id]: e.target.value }))}
+                                        />
+                                        <button
+                                            type="button"
+                                            className="map-card-btn"
+                                            onClick={() => handleApprove(item)}
+                                        >
+                                            Одобрить
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="chip"
+                                            onClick={() => handleReject(item)}
+                                        >
+                                            Отклонить
+                                        </button>
+                                    </div>
+                                </li>
+                            )
+                        })}
+                    </ul>
+                </section>
+
+                <aside className="sc-panel rep-card">
+                    <div className="rep-card-head">
+                        <h2>Источники новостей</h2>
+                        <span className="sc-tag">{sources.length}</span>
+                    </div>
+
+                    <form className="adm-source-form" onSubmit={handleAddSource}>
+                        <input
+                            className="search"
+                            value={sourceName}
+                            onChange={e => setSourceName(e.target.value)}
+                            placeholder="Название (например, 24.kg)"
+                        />
+                        <input
+                            className="search"
+                            value={sourceUrl}
+                            onChange={e => setSourceUrl(e.target.value)}
+                            placeholder="URL ленты или страницы"
+                        />
+                        <div className="adm-source-foot">
+                            <select
+                                className="chip adm-select"
+                                value={sourceType}
+                                onChange={e => setSourceType(e.target.value)}
+                            >
+                                <option value="RSS">RSS</option>
+                                <option value="WEB">WEB</option>
+                                <option value="MANUAL">MANUAL</option>
+                            </select>
+                            <button
+                                type="submit"
+                                className="map-card-btn"
+                                disabled={addingSource || !token.trim() || !sourceName.trim() || !sourceUrl.trim()}
+                            >
+                                {addingSource ? 'Сохранение...' : '+ Добавить'}
+                            </button>
+                        </div>
+                    </form>
+
+                    {sources.length === 0 ? (
+                        <p className="rep-muted" style={{ marginTop: '12px' }}>
+                            Источники пока не добавлены.
+                        </p>
+                    ) : (
+                        <ul className="adm-sources-list">
+                            {sources.map(src => (
+                                <li key={src.id} className="adm-source-card">
+                                    <div className="adm-source-top">
+                                        <b>{src.name}</b>
+                                        <span className="sc-tag">{src.sourceType || 'RSS'}</span>
+                                    </div>
+                                    <div className="src adm-source-url">{src.url}</div>
+                                    {src.lastError && (
+                                        <div className="err adm-source-err">{src.lastError}</div>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </aside>
+            </div>
         </div>
     )
 }
