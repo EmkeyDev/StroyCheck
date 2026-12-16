@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
 const API = (import.meta.env.VITE_API_URL || 'http://localhost:8080/api').replace(/\/+$/, '')
 
 const LEVELS = {
-    LOW: { label: 'Низкий риск', short: 'Низкий', color: '#168653', badgeClass: 'risk-badge low' },
-    MEDIUM: { label: 'Средний риск', short: 'Средний', color: '#c58a16', badgeClass: 'risk-badge medium' },
-    HIGH: { label: 'Высокий риск', short: 'Высокий', color: '#d44c4c', badgeClass: 'risk-badge high' },
+    LOW: { label: 'Низкий риск', short: 'Низкий', color: '#147d52', badgeClass: 'risk-badge low' },
+    MEDIUM: { label: 'Средний риск', short: 'Средний', color: '#b87b0e', badgeClass: 'risk-badge medium' },
+    HIGH: { label: 'Высокий риск', short: 'Высокий', color: '#c93b3b', badgeClass: 'risk-badge high' },
 }
 
 const FILTERS = [
@@ -101,7 +101,7 @@ export default function Home() {
 
             const icon = L.divIcon({
                 className: '',
-                html: `<div style="width:20px;height:20px;border-radius:50%;background:${levelMeta.color};border:3px solid #fff;box-shadow:0 2px 8px rgba(23,34,29,.35)"></div>`,
+                html: `<div style="width:20px;height:20px;border-radius:50%;background:${levelMeta.color};border:3px solid #fff;box-shadow:0 2px 8px rgba(15,45,31,.35)"></div>`,
                 iconSize: [20, 20],
                 iconAnchor: [10, 10],
             })
@@ -125,8 +125,13 @@ export default function Home() {
                     <h1>Выбирайте квартиру<br />с пониманием рисков</h1>
                     <p className="sub">Найдите ЖК по названию или адресу и узнайте риск перед покупкой</p>
                 </div>
-                <div className="sc-note">
-                    Реестры Минстроя / Госстроя КР, публикации СМИ и открытые сводки по Бишкеку.
+                <div className="sc-hero-side">
+                    <div className="sc-note">
+                        Реестры Минстроя / Госстроя КР, публикации СМИ и открытые сводки по Бишкеку.
+                    </div>
+                    <Link to="/admin" className="sc-admin-link">
+                        Модерация новостей →
+                    </Link>
                 </div>
             </div>
 
