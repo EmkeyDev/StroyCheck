@@ -19,7 +19,8 @@ public class CorsConfig implements WebMvcConfigurer {
     public void addCorsMappings(CorsRegistry registry) {
         List<String> origins = new ArrayList<>(List.of(
                 "http://localhost:5173",
-                "http://127.0.0.1:5173"
+                "http://127.0.0.1:5173",
+                "https://stroycheck-frontend.onrender.com"
         ));
 
         if (extraOrigins != null && !extraOrigins.isBlank()) {
