@@ -25,25 +25,32 @@ public class ScoringService {
                     "Объект в списке незаконных строек. Что именно нарушено и можно ли его легализовать?"));
         }
 
-        String permit = c.getPermitStatus() == null ? "" : c.getPermitStatus();
-        if (permit.equals("Нет")) {
+        String permit = c.getPermitStatus() == null ? "" : c.getPermitStatus().trim();
+        if ("Нет".equals(permit)) {
             reasons.add(new Reason(
                     "Разрешение на строительство отсутствует", 30, src,
                     "Покажите номер и дату разрешения на строительство. Можно его сфотографировать?"));
-        } else if (permit.equals("Нет данных")) {
+        } else if ("Нет данных".equals(permit)) {
             reasons.add(new Reason(
                     "Нет данных о разрешении на строительство", 10, src,
                     "Предоставьте разрешение на строительство и паспорт объекта в реестре Минстроя."));
         } else if (permit.startsWith("Да (")) {
+            String note = permit.endsWith(")") && permit.length() > 5
+                    ? permit.substring(4, permit.length() - 1).trim()
+                    : permit.substring(4).trim();
             reasons.add(new Reason(
-                    "Разрешение есть, но с оговорками: " + permit.substring(4, permit.length() - 1), 15, src,
+                    "Разрешение есть, но с оговорками: " + note, 15, src,
                     "Какие отклонения от проекта выявлены и устранены ли они?"));
         }
 
-        String geo = c.getGeoViolation() == null ? "Нет" : c.getGeoViolation();
-        if (!geo.equals("Нет")) {
+        String geo = c.getGeoViolation() == null ? "Нет" : c.getGeoViolation().trim();
+        if (!geo.isEmpty() && !"Нет".equalsIgnoreCase(geo)) {
+            String geoDetails = geo.replaceFirst("^Да\\s*\\(", "").replaceFirst("\\)$", "").trim();
+            if (geoDetails.isEmpty()) {
+                geoDetails = geo;
+            }
             reasons.add(new Reason(
-                    "Нарушение градостроительных норм: " + geo.replaceFirst("^Да \\(", "").replaceFirst("\\)$", ""),
+                    "Нарушение градостроительных норм: " + geoDetails,
                     15, src,
                     "Есть ли заключение о соответствии проекту и нормам по этажности и отступам?"));
         }

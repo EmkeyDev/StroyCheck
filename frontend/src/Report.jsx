@@ -28,7 +28,7 @@ export default function Report() {
 
                 if (!json.aiSummary) {
                     setRefreshing(true)
-                    fetch(`${API}/summary/${id}`, { method: 'POST' })
+                    fetch(`${API}/report/${id}/summary`, { method: 'POST' })
                         .then(r => r.ok ? r.json() : null)
                         .then(sumJson => {
                             if (!cancelled && sumJson?.summary) {
@@ -57,14 +57,26 @@ export default function Report() {
         if (refreshing) return
         setRefreshing(true)
         try {
-            const clearRes = await fetch(`${API}/summary/${id}/clear`, { method: 'POST' })
-            if (!clearRes.ok) throw new Error()
+            const token = localStorage.getItem('sc_admin_token') || ''
+            if (token.trim()) {
+                await fetch(`${API}/summary/${id}/clear`, {
+                    method: 'POST',
+                    headers: { 'X-Admin-Token': token.trim() },
+                })
+            }
+
+            const sumRes = await fetch(`${API}/report/${id}/summary`, { method: 'POST' })
+            if (!sumRes.ok) throw new Error()
+            const sumJson = await sumRes.json()
 
             const reportRes = await fetch(`${API}/report/${id}`)
             if (!reportRes.ok) throw new Error()
-
             const updated = await reportRes.json()
-            setData(updated)
+
+            setData({
+                ...updated,
+                aiSummary: updated.aiSummary || sumJson?.summary || '',
+            })
             setShowCacheTools(false)
         } catch {
             setError('Не удалось обновить пояснение от ИИ')

@@ -29,11 +29,13 @@ public class SummaryController {
         this.gemini = gemini;
     }
 
-    private String generate(Complex c) {
+    public String generateAndCache(Complex c) {
         Report r = scoring.calculate(c);
         String text = gemini.summarize(c, r);
-        c.setAiSummary(text);
-        repo.save(c);
+        if (!gemini.isFallback(text)) {
+            c.setAiSummary(text);
+            repo.save(c);
+        }
         return text;
     }
 
@@ -41,7 +43,7 @@ public class SummaryController {
     public Map<String, String> one(@PathVariable Long id) {
         Complex c = repo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ЖК не найден"));
-        return Map.of("summary", generate(c));
+        return Map.of("summary", generateAndCache(c));
     }
 
     @PostMapping("/generate-all")
@@ -50,7 +52,7 @@ public class SummaryController {
             for (Complex c : repo.findAll()) {
                 if (c.getAiSummary() != null) continue;
                 try {
-                    generate(c);
+                    generateAndCache(c);
                     log.info("Резюме готово: id={}", c.getId());
                 } catch (Exception e) {
                     log.warn("Ошибка для id={}: {}", c.getId(), e.getMessage());

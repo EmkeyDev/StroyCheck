@@ -15,6 +15,11 @@ public class AdminWebConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(guard).addPathPatterns("/api/summary/**", "/api/admin/**");
+        registry.addInterceptor(guard)
+                .addPathPatterns(
+                        "/api/admin/**",
+                        "/api/summary/generate-all",
+                        "/api/summary/clear-all"
+                );
     }
 }
