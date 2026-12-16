@@ -1,4 +1,3 @@
-
 :root {
     --bg: #f3f7f5;
     --bg-gradient: linear-gradient(180deg, #f6faf8 0%, #edf4f0 100%);
@@ -238,11 +237,25 @@ h2 {
     bottom: 16px;
     z-index: 450;
     max-width: 420px;
-    background: var(--surface-tint);
-    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(225, 234, 229, 0.95);
     border-radius: 14px;
     padding: 14px 16px;
-    box-shadow: 0 14px 34px rgba(16, 29, 22, 0.18);
+    box-shadow: 0 14px 34px rgba(15, 45, 31, 0.14);
+    animation: mapCardPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes mapCardPop {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
 }
 
 .map-card-top {
@@ -617,6 +630,7 @@ a:hover {
         grid-template-columns: 1fr;
     }
 }
+
 .adm-stats {
     display: flex;
     gap: 10px;
@@ -790,3 +804,108 @@ a:hover {
         flex: 1;
     }
 }
+
+/* --- Стилизация контролов MapLibre под вашу мятно-изумрудную палитру --- */
+.maplibregl-ctrl-group {
+    background: rgba(255, 255, 255, 0.9) !important;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--line) !important;
+    border-radius: 11px !important;
+    box-shadow: 0 6px 16px rgba(15, 45, 31, 0.08) !important;
+    overflow: hidden;
+}
+
+.maplibregl-ctrl-group button {
+    width: 32px !important;
+    height: 32px !important;
+    transition: background-color 0.15s ease;
+}
+
+.maplibregl-ctrl-group button:hover {
+    background-color: #f2f7f4 !important;
+}
+
+.maplibregl-ctrl-group button + button {
+    border-top: 1px solid var(--line) !important;
+}
+
+.maplibregl-ctrl-attrib {
+    font-size: 10px !important;
+    color: var(--muted) !important;
+    background: rgba(243, 247, 245, 0.72) !important;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    border-top-left-radius: 8px;
+}
+
+.maplibregl-ctrl-attrib a {
+    color: var(--muted) !important;
+}
+/* Современный пин-капсула вместо кружочка */
+.sc-pin {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #ffffff;
+    padding: 5px 10px 5px 7px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(19, 32, 26, 0.12);
+    box-shadow: 0 4px 12px rgba(15, 45, 31, 0.16);
+    cursor: pointer;
+    transform-origin: bottom center;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+    max-width: 150px;
+}
+
+.sc-pin-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.sc-pin-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Эффект при наведении и выборе */
+.sc-pin:hover,
+.sc-pin.active {
+    transform: scale(1.12) translateY(-2px);
+    border-color: #ffffff;
+    box-shadow: 0 8px 20px rgba(15, 45, 31, 0.28);
+    z-index: 20;
+}
+
+.sc-pin:hover {
+    background: var(--ink);
+}
+
+.sc-pin:hover .sc-pin-label,
+.sc-pin.active .sc-pin-label {
+    color: #ffffff;
+}
+
+
+/* Скрываем лишнюю текстовую плашку снизу карты */
+.maplibregl-ctrl-attrib {
+    display: none !important;
+}
+
+/* На дальнем зуме скрываем текст, оставляя аккуратные пины (кроме активного и при наведении) */
+.zoom-far .sc-pin:not(.active):not(:hover) {
+    padding: 5px;
+}
+
+.zoom-far .sc-pin:not(.active):not(:hover) .sc-pin-label {
+    display: none;
+}
+

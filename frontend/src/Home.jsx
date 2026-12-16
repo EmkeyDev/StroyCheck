@@ -1,21 +1,50 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
-//hello
+import {useEffect, useMemo, useRef, useState} from 'react'
+import {Link, useNavigate} from 'react-router-dom'
+import * as maplibregl from 'maplibre-gl'
+import Map, {Marker, NavigationControl} from 'react-map-gl/maplibre'
+import 'maplibre-gl/dist/maplibre-gl.css'
+
+
 const API = (import.meta.env.VITE_API_URL || 'http://localhost:8080/api').replace(/\/+$/, '')
 
+// const TILE_HOST = 'tile.openstreetmap.org'
+
+// const MAP_STYLE = {
+//     version: 8,
+//     sources: {
+//         osm: {
+//             type: 'raster',
+//             tiles: [`https://${TILE_HOST}/{z}/{x}/{y}.png`],
+//             tileSize: 256,
+//             attribution: '&copy; OpenStreetMap',
+//         },
+//     },
+//     layers: [
+//         {
+//             id: 'osm',
+//             type: 'raster',
+//             source: 'osm',
+//             paint: {
+//                 'raster-saturation': -0.35,
+//                 'raster-brightness-min': 0.05,
+//             },
+//         },
+//     ],
+// }
+const MAP_STYLE = ['https:/', 'tiles.openfreemap.org', 'styles', 'liberty'].join('/')
+
+
 const LEVELS = {
-    LOW: { label: 'Низкий риск', short: 'Низкий', color: '#147d52', badgeClass: 'risk-badge low' },
-    MEDIUM: { label: 'Средний риск', short: 'Средний', color: '#b87b0e', badgeClass: 'risk-badge medium' },
-    HIGH: { label: 'Высокий риск', short: 'Высокий', color: '#c93b3b', badgeClass: 'risk-badge high' },
+    LOW: {label: 'Низкий риск', short: 'Низкий', color: '#147d52', badgeClass: 'risk-badge low'},
+    MEDIUM: {label: 'Средний риск', short: 'Средний', color: '#b87b0e', badgeClass: 'risk-badge medium'},
+    HIGH: {label: 'Высокий риск', short: 'Высокий', color: '#c93b3b', badgeClass: 'risk-badge high'},
 }
 
 const FILTERS = [
-    { key: 'ALL', label: 'Все объекты' },
-    { key: 'LOW', label: 'Зелёный' },
-    { key: 'MEDIUM', label: 'Жёлтый' },
-    { key: 'HIGH', label: 'Красный' },
+    {key: 'ALL', label: 'Все объекты'},
+    {key: 'LOW', label: 'Зелёный'},
+    {key: 'MEDIUM', label: 'Жёлтый'},
+    {key: 'HIGH', label: 'Красный'},
 ]
 
 const FALLBACK_COORDS = [
@@ -45,13 +74,14 @@ export default function Home() {
     const [mapCardId, setMapCardId] = useState(null)
 
     const navigate = useNavigate()
-    const mapContainerRef = useRef(null)
-    const mapInstanceRef = useRef(null)
-    const markersLayerRef = useRef(null)
+    const mapRef = useRef(null)
 
     useEffect(() => {
         fetch(`${API}/complexes`)
-            .then(r => { if (!r.ok) throw new Error(); return r.json() })
+            .then(r => {
+                if (!r.ok) throw new Error()
+                return r.json()
+            })
             .then(setItems)
             .catch(() => setError('Не удалось связаться с сервером. Запущен ли бэкенд?'))
     }, [])
@@ -69,60 +99,27 @@ export default function Home() {
         [shown, mapCardId]
     )
 
-    useEffect(() => {
-        if (!mapContainerRef.current || mapInstanceRef.current) return
-
-        const map = L.map(mapContainerRef.current, { scrollWheelZoom: false }).setView([42.8746, 74.6057], 12)
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; OpenStreetMap',
-        }).addTo(map)
-
-        const layerGroup = L.layerGroup().addTo(map)
-        mapInstanceRef.current = map
-        markersLayerRef.current = layerGroup
-
-        return () => {
-            map.remove()
-            mapInstanceRef.current = null
-            markersLayerRef.current = null
-        }
-    }, [])
-
-    useEffect(() => {
-        const layerGroup = markersLayerRef.current
-        if (!layerGroup) return
-
-        layerGroup.clearLayers()
-
-        shown.forEach((c, idx) => {
-            const levelMeta = LEVELS[c.level] || LEVELS.LOW
-            const [lat, lng] = getCoords(c, idx)
-
-            const icon = L.divIcon({
-                className: '',
-                html: `<div style="width:20px;height:20px;border-radius:50%;background:${levelMeta.color};border:3px solid #fff;box-shadow:0 2px 8px rgba(15,45,31,.35)"></div>`,
-                iconSize: [20, 20],
-                iconAnchor: [10, 10],
-            })
-
-            const marker = L.marker([lat, lng], { icon })
-            marker.on('click', () => {
-                setMapCardId(c.id)
-                setSelectedId(c.id)
-            })
-            marker.addTo(layerGroup)
+    const handleSelectMarker = (complex, lat, lng) => {
+        setMapCardId(complex.id)
+        setSelectedId(complex.id)
+        mapRef.current?.flyTo({
+            center: [lng, lat],
+            zoom: 14.5,
+            duration: 800,
         })
-    }, [shown])
+    }
 
     const mapRisk = activeMapProperty ? (LEVELS[activeMapProperty.level] || LEVELS.LOW) : null
+
+    const [zoom, setZoom] = useState(12.2)
+
 
     return (
         <div className="sc-page">
             <div className="sc-hero">
                 <div>
                     <div className="sc-eyebrow">Недвижимость · проверка рисков</div>
-                    <h1>Выбирайте квартиру<br />с пониманием рисков</h1>
+                    <h1>Выбирайте квартиру<br/>с пониманием рисков</h1>
                     <p className="sub">Найдите ЖК по названию или адресу и узнайте риск перед покупкой</p>
                 </div>
                 <div className="sc-hero-side">
@@ -170,7 +167,58 @@ export default function Home() {
                     </div>
 
                     <div className="sc-map-wrap">
-                        <div ref={mapContainerRef} className="sc-map" />
+                        <div className={`sc-map ${zoom < 13.4 ? 'zoom-far' : ''}`} style={{overflow: 'hidden'}}>
+                            <Map
+                                ref={mapRef}
+                                mapLib={maplibregl}
+                                initialViewState={{
+                                    longitude: 74.6057,
+                                    latitude: 42.8746,
+                                    zoom: 12.2,
+                                    pitch: 25,
+                                }}
+                                scrollZoom={false}
+                                mapStyle={MAP_STYLE}
+                                style={{width: '100%', height: '100%'}}
+                                onZoom={e => setZoom(e.viewState.zoom)}
+                            >
+
+
+                                <NavigationControl position="top-right" showCompass={false}/>
+
+                                {shown.map((c, idx) => {
+                                    const levelMeta = LEVELS[c.level] || LEVELS.LOW
+                                    const [lat, lng] = getCoords(c, idx)
+                                    const isActive = selectedId === c.id
+
+                                    return (
+                                        <Marker
+                                            key={c.id}
+                                            longitude={lng}
+                                            latitude={lat}
+                                            anchor="bottom"
+                                            onClick={e => {
+                                                e.originalEvent.stopPropagation()
+                                                handleSelectMarker(c, lat, lng)
+                                            }}
+                                        >
+                                            <div
+                                                className={`sc-pin ${isActive ? 'active' : ''}`}
+                                                style={isActive ? {backgroundColor: levelMeta.color} : undefined}
+                                            >
+    <span
+        className="sc-pin-dot"
+        style={{backgroundColor: isActive ? '#ffffff' : levelMeta.color}}
+    />
+                                                <span className="sc-pin-label">{c.name}</span>
+                                            </div>
+
+                                        </Marker>
+
+                                    )
+                                })}
+                            </Map>
+                        </div>
 
                         {activeMapProperty && mapRisk && (
                             <div className="map-card open" role="region" aria-label="Карточка объекта на карте">
@@ -225,7 +273,7 @@ export default function Home() {
                                         <b>{c.name}</b>
                                         <span>{c.address}</span>
                                     </div>
-                                    <div className="pill" style={{ background: levelMeta.color }}>
+                                    <div className="pill" style={{background: levelMeta.color}}>
                                         {levelMeta.short}
                                     </div>
                                 </li>
