@@ -9,8 +9,13 @@ spring:
     hibernate:
       ddl-auto: ${SPRING_JPA_DDL_AUTO:none}
     open-in-view: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 2
 
 app:
+  admin-token: ${ADMIN_TOKEN:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
 
