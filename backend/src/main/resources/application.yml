@@ -18,6 +18,8 @@ app:
   admin-token: ${ADMIN_TOKEN:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+  news:
+    cron: ${NEWS_FETCH_CRON:0 0 8 * * *}
 
 server:
   port: ${PORT:8080}
