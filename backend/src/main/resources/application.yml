@@ -20,10 +20,12 @@ app:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
   news:
     cron: ${NEWS_FETCH_CRON:0 0 8 * * *}
+    max-ai-per-run: ${NEWS_MAX_AI_PER_RUN:10}   # сколько статей отправлять в ИИ за один запуск
+    ai-delay-ms: ${NEWS_AI_DELAY_MS:4000}       # пауза между запросами к ИИ (защита от лимита 429)
 
 server:
   port: ${PORT:8080}
 
 gemini:
   api-key: ${GEMINI_API_KEY:}
-  model: ${GEMINI_MODEL:gemini-2.5-flash}
+  model: ${GEMINI_MODEL:gemini-3.5-flash}

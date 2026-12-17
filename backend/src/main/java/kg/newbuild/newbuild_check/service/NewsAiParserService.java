@@ -7,11 +7,16 @@ import kg.newbuild.newbuild_check.entity.NewsArticle;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -21,7 +26,10 @@ import java.util.stream.Collectors;
 @Service
 public class NewsAiParserService {
 
-    private final RestClient http = RestClient.create();
+    private static final int MAX_ATTEMPTS = 3;
+    private static final int MAX_TEXT_CHARS = 3500;
+
+    private final RestClient http;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${gemini.api-key:}")
@@ -29,6 +37,18 @@ public class NewsAiParserService {
 
     @Value("${gemini.model}")
     private String model;
+
+    public NewsAiParserService() {
+        // Без таймаутов запрос к ИИ мог висеть бесконечно
+        var factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
+        factory.setReadTimeout(Duration.ofSeconds(45));
+        this.http = RestClient.builder().requestFactory(factory).build();
+    }
+
+    public boolean isConfigured() {
+        return apiKey != null && !apiKey.isBlank();
+    }
 
     public ParsedNewsDraft parseNewsArticle(NewsArticle article, List<String> knownComplexHints) {
         if (apiKey == null || apiKey.isBlank()) {
@@ -38,6 +58,11 @@ public class NewsAiParserService {
         String hints = knownComplexHints.isEmpty()
                 ? "список пуст"
                 : String.join(" | ", knownComplexHints);
+
+        String text = article.getRawText() == null ? "" : article.getRawText();
+        if (text.length() > MAX_TEXT_CHARS) {
+            text = text.substring(0, MAX_TEXT_CHARS);
+        }
 
         String prompt = """
         Ты аналитик данных по новостройкам и строительству в Бишкеке.
@@ -64,44 +89,20 @@ public class NewsAiParserService {
 
         Заголовок: %s
         Текст новости: %s
-        """.formatted(
-                hints,
-                article.getTitle() == null ? "" : article.getTitle(),
-                article.getRawText()
+        """.formatted(hints, article.getTitle() == null ? "" : article.getTitle(), text);
+
+        // responseMimeType=application/json заставляет модель вернуть чистый JSON (без ```json и пояснений)
+        Map<String, Object> body = Map.of(
+                "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
+                "generationConfig", Map.of(
+                        "responseMimeType", "application/json",
+                        "temperature", 0.1
+                )
         );
 
-        Map<String, Object> body = Map.of(
-                "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))));
+        String rawJson = callWithRetry(body, article.getId());
 
         try {
-            Map<?, ?> resp = http.post()
-                    .uri("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent")
-                    .header("x-goog-api-key", apiKey)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(body)
-                    .retrieve()
-                    .body(Map.class);
-
-            if (resp == null) {
-                throw new IllegalStateException("Пустой ответ от Gemini");
-            }
-            List<?> candidates = (List<?>) resp.get("candidates");
-            if (candidates == null || candidates.isEmpty()) {
-                throw new IllegalStateException("Нет кандидатов в ответе Gemini");
-            }
-            Map<?, ?> content = (Map<?, ?>) ((Map<?, ?>) candidates.get(0)).get("content");
-            List<?> parts = content == null ? null : (List<?>) content.get("parts");
-            if (parts == null || parts.isEmpty()) {
-                throw new IllegalStateException("Нет частей текста в ответе Gemini");
-            }
-
-            String rawJson = parts.stream()
-                    .map(p -> ((Map<?, ?>) p).get("text"))
-                    .filter(Objects::nonNull)
-                    .map(Object::toString)
-                    .collect(Collectors.joining())
-                    .trim();
-
             if (rawJson.startsWith("```")) {
                 rawJson = rawJson.replaceFirst("^```(?:json)?\\s*", "")
                         .replaceFirst("\\s*```$", "")
@@ -109,11 +110,15 @@ public class NewsAiParserService {
             }
 
             JsonNode tree = objectMapper.readTree(rawJson);
+            if (tree.isArray() && !tree.isEmpty()) {
+                tree = tree.get(0); // иногда модель оборачивает ответ в массив
+            }
+
             boolean relevant = tree.path("relevantToConstruction").asBoolean(false);
             String complexName = textOrNull(tree.get("complexName"));
             String address = textOrNull(tree.get("address"));
             String extractedFacts = textOrDefault(tree.get("extractedFacts"),
-                    article.getTitle() != null ? article.getTitle() : "Факты уточняются");
+                    article.getTitle() != null && !article.getTitle().isBlank() ? article.getTitle() : "Факты уточняются");
             String reasonText = textOrDefault(tree.get("reasonText"), "");
             int reasonWeight = Math.max(0, Math.min(50, tree.path("reasonWeight").asInt(0)));
             String managerQuestion = textOrNull(tree.get("managerQuestion"));
@@ -136,9 +141,87 @@ public class NewsAiParserService {
                     suggestedPermit, suggestedGeo, confidence
             );
         } catch (Exception ex) {
-            log.warn("Не удалось распарсить новость через Gemini (articleId={}): {}", article.getId(), ex.getMessage());
-            throw new IllegalStateException("Ошибка ИИ-разбора новости: " + ex.getMessage(), ex);
+            log.warn("Не удалось прочитать JSON от Gemini (articleId={}): {}", article.getId(), ex.getMessage());
+            throw new IllegalStateException("ИИ вернул неразбираемый ответ: " + ex.getMessage(), ex);
         }
+    }
+
+    /** Запрос к Gemini с повторами при 429/503/таймауте. Возвращает текст ответа модели. */
+    private String callWithRetry(Map<String, Object> body, Long articleId) {
+        RuntimeException last = null;
+
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+                Map<?, ?> resp = http.post()
+                        .uri("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent")
+                        .header("x-goog-api-key", apiKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(body)
+                        .retrieve()
+                        .body(Map.class);
+
+                return extractText(resp);
+
+            } catch (RestClientResponseException ex) {
+                int status = ex.getStatusCode().value();
+                String details = status + " " + shorten(ex.getResponseBodyAsString());
+                log.warn("Gemini {} (статья {}, попытка {}/{})", details, articleId, attempt, MAX_ATTEMPTS);
+
+                if (status == 429 || status == 500 || status == 503 || status == 504) {
+                    last = new TransientAiException("Gemini временно недоступен: " + details, ex);
+                    sleep(attempt * 5_000L); // 5 с, 10 с, 15 с
+                } else if (status == 401 || status == 403 || status == 404) {
+                    // Проблема не в статье, а в настройках: ключ (401/403) или имя модели (404).
+                    // Повторы бессмысленны, статью не «сжигаем» — останется в очереди до исправления.
+                    throw new TransientAiException(
+                            "Проверьте GEMINI_API_KEY и GEMINI_MODEL (модель: " + model + "): " + details, ex);
+                } else {
+                    // 400 и прочее — проблема именно в этом запросе/тексте
+                    throw new IllegalStateException("Gemini отклонил запрос: " + details, ex);
+                }
+            } catch (ResourceAccessException ex) {
+                log.warn("Gemini недоступен/таймаут (статья {}, попытка {}/{}): {}", articleId, attempt, MAX_ATTEMPTS, ex.getMessage());
+                last = new TransientAiException("Таймаут или сеть: " + ex.getMessage(), ex);
+                sleep(attempt * 3_000L);
+            }
+        }
+        throw last != null ? last : new TransientAiException("Gemini не ответил", null);
+    }
+
+    private static String extractText(Map<?, ?> resp) {
+        if (resp == null) {
+            throw new IllegalStateException("Пустой ответ от Gemini");
+        }
+        List<?> candidates = (List<?>) resp.get("candidates");
+        if (candidates == null || candidates.isEmpty()) {
+            // чаще всего — сработал фильтр безопасности (promptFeedback.blockReason)
+            throw new IllegalStateException("Нет кандидатов в ответе Gemini: " + shorten(String.valueOf(resp.get("promptFeedback"))));
+        }
+        Map<?, ?> content = (Map<?, ?>) ((Map<?, ?>) candidates.get(0)).get("content");
+        List<?> parts = content == null ? null : (List<?>) content.get("parts");
+        if (parts == null || parts.isEmpty()) {
+            throw new IllegalStateException("Нет частей текста в ответе Gemini");
+        }
+        return parts.stream()
+                .map(p -> ((Map<?, ?>) p).get("text"))
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .collect(Collectors.joining())
+                .trim();
+    }
+
+    private static void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static String shorten(String s) {
+        if (s == null) return "";
+        String t = s.replaceAll("\\s+", " ").trim();
+        return t.length() > 300 ? t.substring(0, 300) + "…" : t;
     }
 
     private static String textOrNull(JsonNode node) {
