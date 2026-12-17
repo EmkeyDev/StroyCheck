@@ -1,8 +1,11 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
 import {Link, useNavigate} from 'react-router-dom'
 import * as maplibregl from 'maplibre-gl'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import Map, {Marker, NavigationControl} from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
+
+maplibregl.setWorkerUrl(workerUrl)
 
 
 const API = (import.meta.env.VITE_API_URL || 'http://localhost:8080/api').replace(/\/+$/, '')
