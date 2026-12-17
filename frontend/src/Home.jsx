@@ -7,44 +7,48 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 
 const API = (import.meta.env.VITE_API_URL || 'http://localhost:8080/api').replace(/\/+$/, '')
 
-// const TILE_HOST = 'tile.openstreetmap.org'
-
-// const MAP_STYLE = {
-//     version: 8,
-//     sources: {
-//         osm: {
-//             type: 'raster',
-//             tiles: [`https://${TILE_HOST}/{z}/{x}/{y}.png`],
-//             tileSize: 256,
-//             attribution: '&copy; OpenStreetMap',
-//         },
-//     },
-//     layers: [
-//         {
-//             id: 'osm',
-//             type: 'raster',
-//             source: 'osm',
-//             paint: {
-//                 'raster-saturation': -0.35,
-//                 'raster-brightness-min': 0.05,
-//             },
-//         },
-//     ],
-// }
+// Светлая нейтральная подложка — ложится в тёплую гамму сайта (см. фильтр в index.css)
+// const MAP_STYLE = ['https:/', 'tiles.openfreemap.org', 'styles', 'positron'].join('/')
 const MAP_STYLE = ['https:/', 'tiles.openfreemap.org', 'styles', 'liberty'].join('/')
 
-
+// color    — приглушённый, для интерфейса (список, бейджи)
+// mapColor — яркий, только для меток на карте
 const LEVELS = {
-    LOW: {label: 'Низкий риск', short: 'Низкий', color: '#147d52', badgeClass: 'risk-badge low'},
-    MEDIUM: {label: 'Средний риск', short: 'Средний', color: '#b87b0e', badgeClass: 'risk-badge medium'},
-    HIGH: {label: 'Высокий риск', short: 'Высокий', color: '#c93b3b', badgeClass: 'risk-badge high'},
+    LOW: {label: 'Низкий риск', short: 'Низкий', color: '#4f7f6a', mapColor: '#1f9d57', badgeClass: 'risk-badge low', tone: 'low'},
+    MEDIUM: {label: 'Средний риск', short: 'Средний', color: '#a8832d', mapColor: '#f2a900', badgeClass: 'risk-badge medium', tone: 'medium'},
+    HIGH: {label: 'Высокий риск', short: 'Высокий', color: '#a8443f', mapColor: '#e03131', badgeClass: 'risk-badge high', tone: 'high'},
 }
 
 const FILTERS = [
     {key: 'ALL', label: 'Все объекты'},
-    {key: 'LOW', label: 'Зелёный'},
-    {key: 'MEDIUM', label: 'Жёлтый'},
-    {key: 'HIGH', label: 'Красный'},
+    {key: 'LOW', label: 'Низкий'},
+    {key: 'MEDIUM', label: 'Средний'},
+    {key: 'HIGH', label: 'Высокий'},
+]
+
+const STEPS = [
+    {
+        title: 'Сбор данных',
+        text: 'Реестры Минстроя и Госстроя КР, публикации СМИ и открытые сводки по Бишкеку.',
+    },
+    {
+        title: 'Выявление признаков риска',
+        text: 'Каждое замечание из источников фиксируется как отдельная причина со своим весом.',
+    },
+    {
+        title: 'Итоговый балл',
+        text: 'Веса суммируются: чем выше балл, тем выше риск. По баллу объекту присваивается уровень.',
+    },
+    {
+        title: 'Пояснение и вопросы',
+        text: 'Оценка объясняется простым языком, а к каждой причине готовится вопрос для менеджера застройщика.',
+    },
+]
+
+const LEGEND = [
+    {tone: 'low', label: 'Низкий риск', text: 'В доступных источниках существенных замечаний не найдено.'},
+    {tone: 'medium', label: 'Средний риск', text: 'Есть отдельные замечания — стоит уточнить детали у застройщика.'},
+    {tone: 'high', label: 'Высокий риск', text: 'Найдены серьёзные или многочисленные замечания. Требуется проверка документов.'},
 ]
 
 const FALLBACK_COORDS = [
@@ -65,6 +69,33 @@ function getCoords(item, index) {
     return FALLBACK_COORDS[index % FALLBACK_COORDS.length]
 }
 
+function RankList({title, tone, rows, onOpen, empty}) {
+    return (
+        <div>
+            <div className="sc-rank-title">
+                <span className={`sc-dot ${tone}`}/>
+                {title}
+            </div>
+            {rows.length === 0 && <div className="sc-empty-dark">{empty}</div>}
+            <ul className="sc-rank-list">
+                {rows.map((c, i) => {
+                    const lvl = LEVELS[c.level] || LEVELS.LOW
+                    return (
+                        <li key={c.id} className="sc-rank-item" onClick={() => onOpen(c.id)}>
+                            <span className="sc-rank-n">{String(i + 1).padStart(2, '0')}</span>
+                            <div>
+                                <b>{c.name}</b>
+                                <span className="addr">{c.address || 'Адрес уточняется'}</span>
+                            </div>
+                            <span className={`sc-rank-score ${lvl.tone}`}>{c.score ?? '—'}</span>
+                        </li>
+                    )
+                })}
+            </ul>
+        </div>
+    )
+}
+
 export default function Home() {
     const [items, setItems] = useState([])
     const [q, setQ] = useState('')
@@ -72,6 +103,7 @@ export default function Home() {
     const [error, setError] = useState('')
     const [selectedId, setSelectedId] = useState(null)
     const [mapCardId, setMapCardId] = useState(null)
+    const [zoom, setZoom] = useState(12.2)
 
     const navigate = useNavigate()
     const mapRef = useRef(null)
@@ -94,6 +126,23 @@ export default function Home() {
             .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
     }, [items, filter, text])
 
+    // Сводка по всей базе (не зависит от поиска и фильтров)
+    const stats = useMemo(() => {
+        const count = lvl => items.filter(c => c.level === lvl).length
+        return {total: items.length, low: count('LOW'), medium: count('MEDIUM'), high: count('HIGH')}
+    }, [items])
+
+    const riskiest = useMemo(
+        () => [...items].filter(c => c.level === 'HIGH' || c.level === 'MEDIUM')
+            .sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 5),
+        [items]
+    )
+    const safest = useMemo(
+        () => [...items].filter(c => c.level === 'LOW')
+            .sort((a, b) => (a.score ?? 0) - (b.score ?? 0)).slice(0, 5),
+        [items]
+    )
+
     const activeMapProperty = useMemo(
         () => shown.find(c => c.id === mapCardId) || null,
         [shown, mapCardId]
@@ -110,9 +159,7 @@ export default function Home() {
     }
 
     const mapRisk = activeMapProperty ? (LEVELS[activeMapProperty.level] || LEVELS.LOW) : null
-
-    const [zoom, setZoom] = useState(12.2)
-
+    const val = n => (items.length ? n : '—')
 
     return (
         <div className="sc-page">
@@ -120,15 +167,32 @@ export default function Home() {
                 <div>
                     <div className="sc-eyebrow">Недвижимость · проверка рисков</div>
                     <h1>Выбирайте квартиру<br/>с пониманием рисков</h1>
-                    <p className="sub">Найдите ЖК по названию или адресу и узнайте риск перед покупкой</p>
+                    <p className="sub">Найдите ЖК по названию или адресу и узнайте риск перед покупкой.</p>
                 </div>
                 <div className="sc-hero-side">
                     <div className="sc-note">
                         Реестры Минстроя / Госстроя КР, публикации СМИ и открытые сводки по Бишкеку.
                     </div>
-                    <Link to="/admin" className="sc-admin-link">
-                        Модерация новостей →
-                    </Link>
+                    <Link to="/admin" className="sc-admin-link">Модерация новостей →</Link>
+                </div>
+            </div>
+
+            <div className="sc-stats">
+                <div className="sc-stat">
+                    <div className="sc-stat-num">{val(stats.total)}</div>
+                    <div className="sc-stat-label">Объектов в базе</div>
+                </div>
+                <div className="sc-stat">
+                    <div className="sc-stat-num"><span className="sc-dot low"/>{val(stats.low)}</div>
+                    <div className="sc-stat-label">Низкий риск</div>
+                </div>
+                <div className="sc-stat">
+                    <div className="sc-stat-num"><span className="sc-dot medium"/>{val(stats.medium)}</div>
+                    <div className="sc-stat-label">Средний риск</div>
+                </div>
+                <div className="sc-stat">
+                    <div className="sc-stat-num"><span className="sc-dot high"/>{val(stats.high)}</div>
+                    <div className="sc-stat-label">Высокий риск</div>
                 </div>
             </div>
 
@@ -156,7 +220,7 @@ export default function Home() {
 
             {error && <p className="err">{error}</p>}
 
-            <div className="sc-workspace">
+            <div className="sc-workspace" id="map">
                 <section className="sc-panel">
                     <div className="sc-panel-head">
                         <div>
@@ -182,8 +246,6 @@ export default function Home() {
                                 style={{width: '100%', height: '100%'}}
                                 onZoom={e => setZoom(e.viewState.zoom)}
                             >
-
-
                                 <NavigationControl position="top-right" showCompass={false}/>
 
                                 {shown.map((c, idx) => {
@@ -197,24 +259,23 @@ export default function Home() {
                                             longitude={lng}
                                             latitude={lat}
                                             anchor="bottom"
+                                            style={{zIndex: isActive ? 1000 : Math.round(c.score ?? 0)}}
                                             onClick={e => {
                                                 e.originalEvent.stopPropagation()
                                                 handleSelectMarker(c, lat, lng)
                                             }}
                                         >
                                             <div
-                                                className={`sc-pin ${isActive ? 'active' : ''}`}
-                                                style={isActive ? {backgroundColor: levelMeta.color} : undefined}
+                                                className={`sc-marker ${isActive ? 'active' : ''}`}
+                                                style={{
+                                                    '--c': levelMeta.mapColor,
+                                                    '--t': c.level === 'MEDIUM' ? '#1d242b' : '#fff',
+                                                }}
                                             >
-    <span
-        className="sc-pin-dot"
-        style={{backgroundColor: isActive ? '#ffffff' : levelMeta.color}}
-    />
-                                                <span className="sc-pin-label">{c.name}</span>
+                                                <span className="sc-marker-body">{c.score ?? '•'}</span>
+                                                <span className="sc-marker-label">{c.name}</span>
                                             </div>
-
                                         </Marker>
-
                                     )
                                 })}
                             </Map>
@@ -255,7 +316,7 @@ export default function Home() {
                     <div className="sc-panel-head">
                         <div>
                             <h2>Список объектов</h2>
-                            <p>Нажмите на карточку для перехода к отчёту</p>
+                            <p>Нажмите на строку для перехода к отчёту</p>
                         </div>
                         <span className="sc-tag">Найдено: {shown.length}</span>
                     </div>
@@ -282,6 +343,71 @@ export default function Home() {
                     </ul>
                 </section>
             </div>
+
+            <section className="sc-section" id="method">
+                <div className="sc-section-head">
+                    <div className="sc-eyebrow">Методика</div>
+                    <h2>От открытых данных — к понятной оценке</h2>
+                    <p>Мы не выносим вердиктов: показываем, на чём основана оценка, и подсказываем, что уточнить перед покупкой.</p>
+                </div>
+
+                <div className="sc-method">
+                    <ol className="sc-steps">
+                        {STEPS.map((s, i) => (
+                            <li key={s.title} className="sc-step">
+                                <span className="sc-step-num">{String(i + 1).padStart(2, '0')}</span>
+                                <div>
+                                    <h3>{s.title}</h3>
+                                    <p>{s.text}</p>
+                                </div>
+                            </li>
+                        ))}
+                    </ol>
+
+                    <aside className="sc-legend">
+                        <div className="sc-legend-head">Что означают цвета</div>
+                        {LEGEND.map(l => (
+                            <div key={l.tone} className="sc-legend-row">
+                                <span className={`risk-badge ${l.tone}`}>● {l.label}</span>
+                                <p>{l.text}</p>
+                            </div>
+                        ))}
+                    </aside>
+                </div>
+            </section>
+
+            <section className="sc-dark" id="ranking">
+                <div className="sc-section-head">
+                    <div className="sc-eyebrow">Рейтинг</div>
+                    <h2>Где риск выше, а где — ниже</h2>
+                    <p>Чем выше балл, тем больше замечаний найдено в открытых источниках.</p>
+                </div>
+
+                <div className="sc-ranks">
+                    <RankList
+                        title="Требуют внимания"
+                        tone="high"
+                        rows={riskiest}
+                        onOpen={id => navigate(`/report/${id}`)}
+                        empty="Объектов со средним и высоким риском пока нет."
+                    />
+                    <RankList
+                        title="Наименьший риск"
+                        tone="low"
+                        rows={safest}
+                        onOpen={id => navigate(`/report/${id}`)}
+                        empty="Объектов с низким риском пока нет."
+                    />
+                </div>
+            </section>
+
+            <footer className="sc-footer">
+                <p>
+                    Оценка основана на данных из открытых источников и носит информационный характер.
+                    Это не юридическое заключение.
+                </p>
+                <Link to="/admin">Модерация новостей →</Link>
+            </footer>
         </div>
     )
 }
