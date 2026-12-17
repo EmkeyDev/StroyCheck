@@ -51,7 +51,7 @@ public class AdminNewsController {
     public NewsSource toggleSource(@PathVariable Long id) {
         NewsSource source = sourceRepo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Источник не найден"));
-        source.setActive(!Boolean.TRUE.equals(source.getActive()));
+        source.setActive(!source.isActive());
         return sourceRepo.save(source);
     }
 
