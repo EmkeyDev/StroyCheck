@@ -38,6 +38,23 @@ public class AdminNewsController {
         return Map.of("requeued", ingestionService.requeueAllFailed());
     }
 
+    @DeleteMapping("/sources/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteSource(@PathVariable Long id) {
+        if (!sourceRepo.existsById(id)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Источник не найден");
+        }
+        sourceRepo.deleteById(id);
+    }
+
+    @PatchMapping("/sources/{id}/toggle")
+    public NewsSource toggleSource(@PathVariable Long id) {
+        NewsSource source = sourceRepo.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Источник не найден"));
+        source.setActive(!Boolean.TRUE.equals(source.getActive()));
+        return sourceRepo.save(source);
+    }
+
     @GetMapping("/sources")
     public List<NewsSource> listSources() {
         return sourceRepo.findAll();

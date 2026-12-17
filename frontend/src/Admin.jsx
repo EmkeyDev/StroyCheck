@@ -19,6 +19,7 @@ export default function Admin() {
     const [sourceUrl, setSourceUrl] = useState('')
     const [sourceType, setSourceType] = useState('RSS')
     const [addingSource, setAddingSource] = useState(false)
+    const [deletingSourceId, setDeletingSourceId] = useState(null)
 
     function saveToken(nextToken) {
         setToken(nextToken)
@@ -173,6 +174,31 @@ export default function Admin() {
             setError(err.message || 'Не удалось добавить источник')
         } finally {
             setAddingSource(false)
+        }
+    }
+
+    async function handleDeleteSource(src) {
+        if (deletingSourceId !== null) return
+        if (!window.confirm(`Удалить источник «${src.name}»?`)) return
+
+        setDeletingSourceId(src.id)
+        setError('')
+        setStatusMsg('')
+        try {
+            const res = await fetch(`${API}/admin/news/sources/${src.id}`, {
+                method: 'DELETE',
+                headers: authHeaders(),
+            })
+            if (!res.ok) {
+                const txt = await res.text().catch(() => '')
+                throw new Error(txt || `Ошибка удаления источника (${res.status})`)
+            }
+            setStatusMsg(`Источник «${src.name}» удалён.`)
+            await loadAdminData()
+        } catch (err) {
+            setError(err.message || 'Не удалось удалить источник')
+        } finally {
+            setDeletingSourceId(null)
         }
     }
 
@@ -420,7 +446,17 @@ export default function Admin() {
                                 <li key={src.id} className="adm-source-card">
                                     <div className="adm-source-top">
                                         <b>{src.name}</b>
-                                        <span className="sc-tag">{src.sourceType || 'RSS'}</span>
+                                        <div className="adm-source-actions">
+                                            <span className="sc-tag">{src.sourceType || 'RSS'}</span>
+                                            <button
+                                                type="button"
+                                                className="chip adm-btn-danger"
+                                                onClick={() => handleDeleteSource(src)}
+                                                disabled={deletingSourceId === src.id || !token.trim()}
+                                            >
+                                                {deletingSourceId === src.id ? 'Удаление...' : 'Удалить'}
+                                            </button>
+                                        </div>
                                     </div>
                                     <div className="src adm-source-url">{src.url}</div>
                                     {src.lastError && (

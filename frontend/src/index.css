@@ -1322,3 +1322,21 @@ h2 {
         flex: 1;
     }
 }
+
+.adm-source-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.adm-btn-danger {
+    border-color: rgba(168, 68, 63, 0.45);
+    color: var(--high);
+}
+
+.adm-btn-danger:hover:not(:disabled) {
+    background: var(--high-soft);
+    border-color: var(--high);
+    color: var(--high);
+}
